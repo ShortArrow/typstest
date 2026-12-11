@@ -19,8 +19,9 @@ use typstest_poc::{collect, collect_module, Mode};
 const IMPORT: &str = "#import \"@preview/typstest:0.1.0\": expect, test, test-document\n\n";
 const PASSING_BODY: &str = "() => expect.eq(calc.pow(2, 10), 1024)";
 
-/// 切り分けの手順を、宣言の数がこれより多いときは 1 回だけ測る。
+/// 切り分けの手順を、宣言の数がこれより多いときは 1 回だけ、キャッシュを捨てる形でだけ測る。
 /// 手順はコンパイルを N+2 回行うので、繰り返すと計測が終わらない。
+/// キャッシュを捨てない形は、コンパイルのたびにメモリが増え、宣言が多いと使い切る。
 const REPEAT_ISOLATION_UP_TO: usize = 100;
 
 fn main() {
@@ -67,8 +68,10 @@ fn main() {
         });
         timed("N module tests, run all", n, &|| bench.module("module.typ", Mode::RunAll));
 
-        let runs = if n <= REPEAT_ISOLATION_UP_TO { repeat } else { 1 };
-        for (label, cold) in [("cold", true), ("warm", false)] {
+        let small = n <= REPEAT_ISOLATION_UP_TO;
+        let runs = if small { repeat } else { 1 };
+        let warm = small.then_some(("warm", false));
+        for (label, cold) in [("cold", true)].into_iter().chain(warm) {
             let time = median_of(runs, || {
                 comemo::evict(0);
                 let start = Instant::now();
