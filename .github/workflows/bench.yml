@@ -1,0 +1,46 @@
+name: Phase 0 benchmark
+
+# Started by hand: a release build of the compiler takes minutes, and the
+# numbers are only needed when the measured code changes.
+on:
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: Numbers of declarations, comma-separated
+        default: "10,100,1000"
+      repetitions:
+        description: Runs per measurement
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: poc
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: poc
+          key: release
+
+      - run: cargo build --release --locked --example bench
+
+      - name: Measure
+        env:
+          SIZES: ${{ inputs.sizes }}
+          REPETITIONS: ${{ inputs.repetitions }}
+        run: |
+          {
+            echo "commit: $GITHUB_SHA"
+            echo "runner: $RUNNER_OS $RUNNER_ARCH, $(nproc) cores"
+            echo "rustc: $(rustc --version)"
+            echo "typst: $(cargo pkgid typst | sed 's/.*[#@]//')"
+            echo
+            cargo run --release --locked --example bench -- "$SIZES" "$REPETITIONS"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

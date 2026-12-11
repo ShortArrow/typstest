@@ -45,6 +45,9 @@ pub struct Declared {
 /// 宣言のうち、どれの本体を実行するか。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode<'a> {
+    /// 通常の文書生成と同じ条件。`test` と `test-document` の本体を実行せず、結果も置かない。
+    /// `check` は実行し、違反はコンパイルエラーになる。
+    Generate,
     /// すべての宣言の本体を実行する。
     RunAll,
     /// 指定した名前の宣言の本体だけを実行する。
@@ -183,10 +186,18 @@ struct TestModeWorld {
 impl TestModeWorld {
     fn new(root: &Path, entry: Entry, packages: &Path, mode: Mode) -> Self {
         let mut inputs = Dict::new();
-        let run_or_list = if mode == Mode::List { "list" } else { "test" };
-        inputs.insert("typstest".into(), run_or_list.into_value());
-        if let Mode::RunOnly(name) = mode {
-            inputs.insert("typstest-only".into(), name.into_value());
+        match mode {
+            Mode::Generate => {}
+            Mode::List => {
+                inputs.insert("typstest".into(), "list".into_value());
+            }
+            Mode::RunAll => {
+                inputs.insert("typstest".into(), "test".into_value());
+            }
+            Mode::RunOnly(name) => {
+                inputs.insert("typstest".into(), "test".into_value());
+                inputs.insert("typstest-only".into(), name.into_value());
+            }
         }
 
         let mut fonts = FontStore::new();

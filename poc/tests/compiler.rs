@@ -32,6 +32,14 @@ fn results_are_collected_without_the_cli_or_network() {
     assert!(collected.warnings.is_empty());
 }
 
+/// 通常の文書生成と同じ条件では、宣言があっても結果は置かれない。
+#[test]
+fn normal_generation_places_no_results() {
+    let collected = collect_in(Mode::Generate, "result-transport", "case.typ").unwrap();
+
+    assert!(collected.results.is_empty());
+}
+
 /// ソース位置の取得
 #[test]
 fn each_result_carries_the_location_of_its_body_in_the_user_file() {
