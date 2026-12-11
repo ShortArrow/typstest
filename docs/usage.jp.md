@@ -2,7 +2,7 @@
 
 この文書は、typstest を使う人が何を書き、何を実行し、何を見るかを先に決めるための設計案である。CLI は未実装で、`typstest` コマンドの出力例はすべて案である。Typst パッケージ側の振る舞いのうち `poc/` で確かめたものは、末尾の「確かめた範囲」に挙げる。
 
-要求の出どころは [PRD.jp.md](../PRD.jp.md)、API の名前を決めた理由は [ADR-0001](adr/0001-api-names-under-typst-language-constraints.md) にある。
+要求の出どころは [PRD.jp.md](PRD.jp.md)、API の名前を決めた理由は [ADR-0001](adr/0001-api-names-under-typst-language-constraints.md) にある。
 
 ## 使い方は3段階ある
 

@@ -18,7 +18,7 @@ What exists is a proof of concept that checks, against Typst 0.15.1, that the de
 
 | Path | Content |
 |---|---|
-| [PRD.jp.md](PRD.jp.md) | Product requirements (Japanese) |
+| [docs/PRD.jp.md](docs/PRD.jp.md) | Product requirements (Japanese) |
 | [docs/usage.jp.md](docs/usage.jp.md) | How the tool is meant to be used, written before the implementation (Japanese) |
 | [docs/adr/](docs/adr/) | Design decisions and the reasons behind them (Japanese) |
 | [poc/](poc/) | Proof of concept: a prototype Typst package and the tests that exercise it |
