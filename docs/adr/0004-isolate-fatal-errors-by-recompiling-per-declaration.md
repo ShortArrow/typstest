@@ -26,12 +26,13 @@ MVP の `typstest test` は、次の順で実行する。
 - **名前の一意性**：手順3は宣言を名前で選ぶ。1回のコンパイルの中に同じ名前の宣言が2つあると選び分けられないので、CLI は名前の重複をエラーとして報告する。
 - **費用**：エラーがあると、宣言が N 件のときコンパイルは N+2 回になる。この費用は計測していない。
 - **本体の外のエラー**：文書そのものがコンパイルできないときは、手順2の列挙も失敗する。この場合、宣言の結果は得られない。
-- **モジュールテスト**：確かめたのは文書の中の `test` 宣言だけである。モジュールの `test-` 関数がエラーで止まる場合の切り分けは、確かめていない。
 
 ## 確かめたこと
 
 - `poc/tests/phase0.rs` の `fatal_error_in_one_test_loses_every_result_of_that_compile`、`tests_can_be_listed_without_running_and_run_one_at_a_time`
-- `poc/tests/compiler.rs` の `a_panicking_test_is_located_by_listing_and_isolated_by_running_one_at_a_time`
+- `poc/tests/compiler.rs` の `a_panicking_test_is_located_by_listing_and_isolated_by_running_one_at_a_time`、`a_panicking_module_test_is_located_by_listing_and_isolated_by_running_one_at_a_time`
+
+モジュールテストは `test` の宣言として実行されるので（ADR-0005）、上の手順1から手順3で切り分けられる。
 
 試作にあるのは、手順2と手順3のそれぞれを行う部品である。手順1でエラーが出たときに手順2と手順3へ進む処理と、名前の重複を検出する処理は、まだない。
 
