@@ -1,0 +1,33 @@
+name: Phase 0 technical validation
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  poc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: poc
+    steps:
+      - uses: actions/checkout@v7
+
+      # poc/tests/phase0.rs drives the official CLI, so its version is pinned
+      # to the one the `typst` crate in poc/Cargo.toml is built against.
+      - uses: typst-community/setup-typst@v5
+        with:
+          typst-version: 0.15.1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: poc
+
+      - run: cargo test --locked
