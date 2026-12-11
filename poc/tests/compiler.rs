@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use serde_json::json;
-use typstest_poc::{collect, Collected, Location, Mode};
+use typstest_poc::{collect, collect_module, Collected, Location, Mode};
 
 fn collect_in(mode: Mode, item: &str, file: &str) -> Result<Collected, Vec<String>> {
     let poc = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -107,4 +107,64 @@ fn non_convergence_is_available_as_a_structured_warning() {
 fn fatal_error_is_returned_instead_of_results() {
     let errors = collect_case("error-isolation", "case.typ").unwrap_err();
     assert!(errors[0].contains("fatal error in test body"), "{errors:?}");
+}
+
+fn collect_module_in(mode: Mode, item: &str, module: &str) -> Result<Collected, Vec<String>> {
+    let poc = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    collect_module(&poc.join("cases").join(item), module, &poc.join("packages"), mode)
+}
+
+fn names(collected: &Collected) -> Vec<&str> {
+    collected.results.iter().map(|r| r.name.as_str()).collect()
+}
+
+/// モジュールテストの検出と実行（AC-016）。文書を用意せずに、モジュールのファイルだけを渡す。
+#[test]
+fn module_tests_are_collected_with_the_location_of_each_function() {
+    let collected = collect_module_in(Mode::RunAll, "module-test", "lib.typ").unwrap();
+
+    assert_eq!(names(&collected), ["test-power", "test-wrong"]);
+    assert_eq!(
+        collected.results[1].assertions,
+        json!([{"kind": "eq", "passed": false, "expected": "5", "actual": "4"}])
+    );
+    let locations: Vec<_> = collected.results.iter().map(|r| r.location.clone()).collect();
+    assert_eq!(locations, [in_project("lib.typ", 5, 16), in_project("lib.typ", 10, 16)]);
+}
+
+/// モジュールが `import` した `test-document` は、名前が `test-` で始まってもテストに数えない。
+#[test]
+fn a_typstest_function_imported_by_the_module_is_not_a_module_test() {
+    let listed = collect_module_in(Mode::List, "module-error", "lib.typ").unwrap();
+
+    assert_eq!(names(&listed), ["test-good", "test-boom"]);
+}
+
+/// 数えるかどうかは、モジュールの中での名前で決まる。定義がほかのファイルにあっても数える。
+/// typstest の宣言用の関数は、`test-` で始まる別の名前で `import` されていても数えない。
+#[test]
+fn module_tests_are_chosen_by_their_name_in_the_module_except_typstest_declarations() {
+    let listed = collect_module_in(Mode::List, "module-import", "lib.typ").unwrap();
+
+    assert_eq!(names(&listed), ["test-shared", "test-own"]);
+    let locations: Vec<_> = listed.results.iter().map(|r| r.location.clone()).collect();
+    assert_eq!(locations, [in_project("shared.typ", 3, 17), in_project("lib.typ", 4, 14)]);
+}
+
+#[test]
+fn a_panicking_module_test_is_located_by_listing_and_isolated_by_running_one_at_a_time() {
+    let listed = collect_module_in(Mode::List, "module-error", "lib.typ").unwrap();
+    let locations: Vec<_> = listed.results.iter().map(|r| r.location.clone()).collect();
+    assert_eq!(locations, [in_project("lib.typ", 3, 15), in_project("lib.typ", 4, 15)]);
+
+    let all = collect_module_in(Mode::RunAll, "module-error", "lib.typ").unwrap_err();
+    assert!(all[0].contains("fatal error in module test"), "{all:?}");
+
+    let good = collect_module_in(Mode::RunOnly("test-good"), "module-error", "lib.typ").unwrap();
+    assert_eq!(names(&good), ["test-good"]);
+    assert_eq!(good.results[0].assertions[0]["passed"], json!(true));
+
+    let boom =
+        collect_module_in(Mode::RunOnly("test-boom"), "module-error", "lib.typ").unwrap_err();
+    assert!(boom[0].contains("fatal error in module test"), "{boom:?}");
 }

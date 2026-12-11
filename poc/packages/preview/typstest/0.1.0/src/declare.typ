@@ -43,10 +43,15 @@
   }
 }
 
-/// モジュールのトップレベルにある `test-*` 関数を実行し、結果の配列を返す。
-#let run-module(module) = {
-  dictionary(module)
-    .pairs()
-    .filter(((name, value)) => name.starts-with("test-") and type(value) == function)
-    .map(((name, body)) => evaluated("unit", name, body))
+/// モジュールのトップレベルにある `test-*` 関数を、`test` の宣言として文書に置く。
+///
+/// 名前は、モジュールの中での名前で見る。ほかのファイルから `import` した関数も数える。
+/// このパッケージの宣言用の関数は、値で見分けて除く。モジュールが別の名前で `import` していても除く。
+#let module-tests(module) = {
+  let own = (test, test-document, check, module-tests)
+  for (name, value) in dictionary(module).pairs() {
+    if name.starts-with("test-") and type(value) == function and value not in own {
+      test(name, value)
+    }
+  }
 }

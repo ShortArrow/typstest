@@ -138,21 +138,8 @@ fn normal_mode_emits_no_results() {
     assert_eq!(results, json!([]));
 }
 
-/// モジュールテストの検出と実行（AC-016）
-#[test]
-fn module_tests_are_discovered_and_run_without_a_document() {
-    let discover_and_run = r#"{
-        import "@preview/typstest:0.1.0": run-module
-        import "lib.typ" as target
-        run-module(target)
-    }"#;
-    let results = typst("module-test", &["eval", discover_and_run]).json();
-
-    assert_eq!(names(&results), ["test-power", "test-wrong"]);
-    assert_eq!(passed_flags(&results[0]), [true, true]);
-    assert_eq!(passed_flags(&results[1]), [false]);
-}
-
+/// モジュールテストは、文書から `import` されただけでは実行されない（AC-016）。
+/// 検出と実行は `tests/compiler.rs` で確かめる。
 #[test]
 fn importing_a_module_with_tests_does_not_run_them() {
     let run = results("module-test", "doc.typ", TEST_MODE);

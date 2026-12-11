@@ -71,7 +71,24 @@ pub fn collect(
     packages: &Path,
     mode: Mode,
 ) -> Result<Collected, Vec<String>> {
-    let world = TestModeWorld::new(root, main, packages, mode);
+    collect_from(TestModeWorld::new(root, Entry::Document(main), packages, mode))
+}
+
+/// `root` をプロジェクトルートとして、モジュール `module` のトップレベルにある `test-*` 関数を集める。
+///
+/// 利用者は文書を用意しなくてよい。モジュールを読み込んで宣言に変える文書を、ディスクに書かずに組み立てて渡す。
+/// `module` はプロジェクトルートからの相対パスで、区切りは `/` とする。
+/// 結果の形と `mode` の意味は [`collect`] と同じ。
+pub fn collect_module(
+    root: &Path,
+    module: &str,
+    packages: &Path,
+    mode: Mode,
+) -> Result<Collected, Vec<String>> {
+    collect_from(TestModeWorld::new(root, Entry::TestsOfModule(module), packages, mode))
+}
+
+fn collect_from(world: TestModeWorld) -> Result<Collected, Vec<String>> {
     let compiled = typst::compile::<PagedDocument>(&world);
     let document = compiled.output.map_err(|errors| messages(&errors))?;
 
@@ -134,16 +151,37 @@ impl Downloader for NoNetwork {
     }
 }
 
+/// コンパイルの入口。どちらもプロジェクトルートからの相対パスで指す。
+enum Entry<'a> {
+    /// ディスクにある文書。
+    Document(&'a str),
+    /// モジュール。その `test-*` 関数を宣言に変える文書を、入口として組み立てる。
+    TestsOfModule(&'a str),
+}
+
+/// 組み立てた入口の文書に付けるパス。ディスクに同じ名前のファイルがあっても読まない。
+const MODULE_TESTS_DOCUMENT: &str = "typstest-module-tests.typ";
+
+fn module_tests_document(module: &str) -> String {
+    format!(
+        "#import \"@preview/typstest:0.1.0\": module-tests\n\
+         #import \"/{module}\" as target\n\
+         #module-tests(target)\n"
+    )
+}
+
 /// `sys.inputs` で実行モードを渡した状態で 1 つの文書をコンパイルするための環境。
 struct TestModeWorld {
     library: LazyHash<Library>,
     fonts: FontStore,
     files: FileStore<SystemFiles>,
     main: FileId,
+    /// 入口をディスクから読まないときの、入口の文書。
+    assembled_main: Option<Source>,
 }
 
 impl TestModeWorld {
-    fn new(root: &Path, main: &str, packages: &Path, mode: Mode) -> Self {
+    fn new(root: &Path, entry: Entry, packages: &Path, mode: Mode) -> Self {
         let mut inputs = Dict::new();
         let run_or_list = if mode == Mode::List { "list" } else { "test" };
         inputs.insert("typstest".into(), run_or_list.into_value());
@@ -159,12 +197,23 @@ impl TestModeWorld {
             None,
             UniversePackages::new(NoNetwork),
         );
-        let main = VirtualPath::new(main).expect("プロジェクトルートからの相対パス");
+        let in_project = |path: &str| {
+            let path = VirtualPath::new(path).expect("プロジェクトルートからの相対パス");
+            RootedPath::new(VirtualRoot::Project, path).intern()
+        };
+        let (main, assembled_main) = match entry {
+            Entry::Document(path) => (in_project(path), None),
+            Entry::TestsOfModule(module) => {
+                let main = in_project(MODULE_TESTS_DOCUMENT);
+                (main, Some(Source::new(main, module_tests_document(module))))
+            }
+        };
         Self {
             library: LazyHash::new(Library::builder().with_inputs(inputs).build()),
             fonts,
             files: FileStore::new(SystemFiles::new(FsRoot::new(root.to_path_buf()), local_only)),
-            main: RootedPath::new(VirtualRoot::Project, main).intern(),
+            main,
+            assembled_main,
         }
     }
 }
@@ -183,11 +232,17 @@ impl World for TestModeWorld {
     }
 
     fn source(&self, id: FileId) -> FileResult<Source> {
-        self.files.source(id)
+        match &self.assembled_main {
+            Some(main) if id == self.main => Ok(main.clone()),
+            _ => self.files.source(id),
+        }
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
-        self.files.file(id)
+        match &self.assembled_main {
+            Some(main) if id == self.main => Ok(Bytes::from_string(main.text().to_string())),
+            _ => self.files.file(id),
+        }
     }
 
     fn font(&self, index: usize) -> Option<Font> {
